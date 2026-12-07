@@ -87,6 +87,31 @@ test("calendars: a birthday or an anniversary shows the age from a first year in
   );
 });
 
+test("birth_years: the first year of a birthday whose source gives none, by whole words, longest key first", () => {
+  const ev = (name, type, years = null) => ({ name, type, date: day(12, 10), years });
+  const map = { Sam: 1990, "sam jr": 2015, Alex: "1985", Kim: "soon" };
+  const at = (e) => cd.cdWithBirthYear(e, map).years;
+  assert.equal(at(ev("Sam's birthday", "birthday")), 36);
+  assert.equal(at(ev("Anniversaire de Sam Jr", "birthday")), 11);
+  assert.equal(at(ev("Alex's birthday", "birthday")), 41);
+  assert.equal(at(ev("Samuel's birthday", "birthday")), null);
+  assert.equal(at(ev("Kim's birthday", "birthday")), null);
+  assert.equal(at(ev("Sam's birthday", "birthday", 30)), 30);
+  assert.equal(at(ev("Sam's trip", "trip")), null);
+  assert.equal(cd.cdWithBirthYear(ev("Sam's birthday", "birthday"), undefined).years, null);
+});
+
+test("birth_years: the card shows the age of a calendar birthday from the option", async () => {
+  const hass = makeHass();
+  hass.callApi = async () => [{ summary: "Robin's birthday", start: { date: "2026-12-01" }, end: { date: "2026-12-02" } }];
+  const card = await make("countdown-card", { calendars: ["calendar.family"], birth_years: { Robin: 2000 } }, hass);
+  await new Promise((r) => setTimeout(r, 0));
+  card._sig = null;
+  card._render();
+  const robin = card._items.items.find((e) => e.name === "Robin's birthday");
+  assert.equal(robin.years, 26);
+});
+
 test("dates: a 29 February comes on the 28th without one, and impossible days are no dates", () => {
   const leap = cd.cdParse("2000-02-29");
   assert.deepEqual(json(cd.cdNext(leap, true, TODAY)), { date: day(2, 28, 2027), years: 27 });

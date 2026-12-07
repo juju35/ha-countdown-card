@@ -182,7 +182,9 @@ class CountdownCard extends RcCard {
       ...(c.events || []).map((e) => cdFromConfig(e, today)),
       ...entities.map((id) => cdFromEntity(h, typeof id === "string" ? id : id?.entity, today)),
       ...(cal ? ids.flatMap((id) => cdFromCalendar(id, cal.lists[id], today)) : []),
-    ].filter((e) => e && cdDays(e.date, today) <= this._ahead());
+    ]
+      .filter((e) => e && cdDays(e.date, today) <= this._ahead())
+      .map((e) => cdWithBirthYear(e, c.birth_years));
     all.sort((a, b) => a.date - b.date || a.name.localeCompare(b.name));
     const items = all.slice(0, Math.max(1, Math.round(Number(c.max_items) || 4))).map((e) => ({ ...e, days: cdDays(e.date, today) }));
     const next = items[0];
