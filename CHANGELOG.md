@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 - 2026-12-08
+
+### Features
+- `birth_years` option (YAML): a name and its first year (`Sam: 1990`), for the age at a birthday or the years of an anniversary whose source gives no year — such as Google's contacts birthdays, whose titles cannot be edited. A key matches the event's name as whole words, the longest first; a year the source gives wins (#18).
+
 ## 1.1.0 - 2026-12-08
 
 ### Features

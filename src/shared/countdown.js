@@ -115,6 +115,29 @@ export const cdCalendarYears = (ev, type, year) => {
   return { name: inName ? name.replace(CD_YEAR_IN_BRACKETS, "").trim() : name, years: first && year > first ? year - first : null };
 };
 
+// The first year of a birthday or an anniversary from the `birth_years` option (a name → its year), for a source that
+// gives none (Google's contacts birthdays, whose titles cannot be edited). A key matches the event's name as whole words
+// ("Sam" in "Sam's birthday", not in "Samuel's birthday"), the longest key first; a year the source gives wins.
+const cdWord = /[\p{L}\p{N}]/u;
+export const cdHasWords = (name, key) => {
+  for (let i = name.indexOf(key); i >= 0; i = name.indexOf(key, i + 1)) {
+    if (!cdWord.test(name[i - 1] || "") && !cdWord.test(name[i + key.length] || "")) return true;
+  }
+  return false;
+};
+export const cdWithBirthYear = (e, map) => {
+  if (!map || typeof map !== "object" || e.years || (e.type !== "birthday" && e.type !== "anniversary")) return e;
+  const name = e.name.toLocaleLowerCase();
+  let best = null;
+  for (const [k, v] of Object.entries(map)) {
+    const key = String(k).trim().toLocaleLowerCase();
+    const year = Number(v);
+    if (key && Number.isInteger(year) && cdHasWords(name, key) && (!best || key.length > best.key.length)) best = { key, year };
+  }
+  const at = new Date(e.date).getFullYear();
+  return best && at > best.year ? { ...e, years: at - best.year } : e;
+};
+
 // The events of a calendar (the REST API's list): one per event, its end kept for the events of several days.
 export const cdFromCalendar = (id, list, today) =>
   (list || [])
