@@ -66,6 +66,27 @@ test("calendars: all-day events end the day before their end date; one that has 
   assert.deepEqual([ev[1].date, ev[1].end], [TODAY, day(11, 23)]);
 });
 
+test("calendars: a birthday or an anniversary shows the age from a first year in its title or description", () => {
+  const list = [
+    { summary: "Sam's birthday (1990)", start: { date: "2026-12-10" }, end: { date: "2026-12-11" } },
+    { summary: "Alex's birthday", description: "1985", start: { date: "2026-12-12" }, end: { date: "2026-12-13" } },
+    { summary: "Wedding anniversary", description: "Married in Lyon (2014)", start: { date: "2027-01-19" }, end: { date: "2027-01-20" } },
+    { summary: "Kim's birthday", description: "Party at 2030 Main St", start: { date: "2026-12-14" }, end: { date: "2026-12-15" } },
+    { summary: "Concert (2026)", start: { date: "2026-12-16" }, end: { date: "2026-12-17" } },
+  ];
+  const ev = cd.cdFromCalendar("calendar.family", list, TODAY);
+  assert.deepEqual(
+    json(ev.map((e) => [e.name, e.type, e.years])),
+    [
+      ["Sam's birthday", "birthday", 36],
+      ["Alex's birthday", "birthday", 41],
+      ["Wedding anniversary", "anniversary", 13],
+      ["Kim's birthday", "birthday", null],
+      ["Concert (2026)", "event", null],
+    ],
+  );
+});
+
 test("dates: a 29 February comes on the 28th without one, and impossible days are no dates", () => {
   const leap = cd.cdParse("2000-02-29");
   assert.deepEqual(json(cd.cdNext(leap, true, TODAY)), { date: day(2, 28, 2027), years: 27 });

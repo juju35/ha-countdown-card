@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 - 2026-12-08
+
+### Features
+- Calendars: a birthday or an anniversary shows the age reached or the years when its first year is in brackets in its title (*Sam's birthday (1990)*, the year left out of the name shown) or in its description (in brackets, or the year alone) (#18).
+
 ## 1.0.5 - 2026-11-27
 
 ### Fixes

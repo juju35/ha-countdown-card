@@ -101,6 +101,20 @@ export const cdFromEntity = (hass, id, today) => {
   return n ? { name, type, date: n.date, years: n.years, end: null, id, icon: null } : null;
 };
 
+// The first year of a calendar's birthday or anniversary, which a recurring event does not carry: a year in brackets in
+// its title ("Sam's birthday (1990)", dropped from the name shown) or its description, or a description that is the
+// year alone. The years since it count only for a birthday or an anniversary, from a year before the event's.
+export const CD_YEAR_IN_BRACKETS = /\s*\((1[89]\d\d|2\d{3})\)/;
+export const cdCalendarYears = (ev, type, year) => {
+  const name = ev.summary || "";
+  if (type !== "birthday" && type !== "anniversary") return { name, years: null };
+  const desc = typeof ev.description === "string" ? ev.description.trim() : "";
+  const inName = name.match(CD_YEAR_IN_BRACKETS);
+  const found = inName || desc.match(CD_YEAR_IN_BRACKETS) || desc.match(/^(1[89]\d\d|2\d{3})$/);
+  const first = found ? Number(found[1]) : null;
+  return { name: inName ? name.replace(CD_YEAR_IN_BRACKETS, "").trim() : name, years: first && year > first ? year - first : null };
+};
+
 // The events of a calendar (the REST API's list): one per event, its end kept for the events of several days.
 export const cdFromCalendar = (id, list, today) =>
   (list || [])
@@ -114,7 +128,10 @@ export const cdFromCalendar = (id, list, today) =>
       const end = e ? new Date(e.y, e.m, e.d - (ev.end?.date ? 1 : 0)).getTime() : null;
       // An event of several days that has started counts as today.
       const shown = date < today && end != null && end >= today ? today : date;
-      return shown < today ? null : { name: ev.summary || "", type: cdType(ev.summary), date: shown, years: null, end: end && end > shown ? end : null, id, icon: null };
+      if (shown < today) return null;
+      const type = cdType(ev.summary);
+      const { name, years } = cdCalendarYears(ev, type, s.y);
+      return { name, type, date: shown, years, end: end && end > shown ? end : null, id, icon: null };
     })
     .filter(Boolean);
 
