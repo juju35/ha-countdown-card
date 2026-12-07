@@ -165,7 +165,7 @@ calendars:
 
 ## How it works
 
-- **Calendars**: their events from today to `days_ahead` days ahead (400 at most), through Home Assistant's calendar API, fetched at first, every 30 minutes and at each new day; an all-day event's end is the day before its end date, and an event of several days that has started counts as today
+- **Calendars**: their events from today to `days_ahead` days ahead (400 at most), through Home Assistant's calendar API, fetched at first, every 30 minutes and at each new day; an all-day event's end is the day before its end date, and an event of several days that has started counts as today; a birthday or an anniversary shows the age or the years when its first year is in brackets in its title (*Sam's birthday (1990)*, the year left out of the name shown) or in its description (in brackets, or the year alone)
 - **Anniversaries**: the sensor's `next_date` (else its `date` this year or next) and `years_at_next_anniversary`
 - **Date helpers and `timestamp` sensors**: their date; a birthday or an anniversary (by its name) comes back every year with the years since its first year
 - **`events`**: as written; yearly by default for a birthday, an anniversary or a date without a year; a 29 February comes on the 28th in the years without one, and a day the month does not have (*02-30*) is ignored
