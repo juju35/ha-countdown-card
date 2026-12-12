@@ -184,9 +184,6 @@ export const rcEditor = ({ card, helpers, schema, autos = {} }) => {
       this._lang = lang;
       if (!this._form) {
         this._form = document.createElement("ha-form");
-        this._form.computeLabel = (s) => rcT(i18n, this._lang, `ed_${s.name}`);
-        this._form.computeHelper = (s) =>
-          helpers.includes(s.name) ? rcT(i18n, this._lang, `ed_${s.name}_helper`) : undefined;
         this._form.addEventListener("value-changed", (ev) => {
           const config = { ...ev.detail.value };
           for (const k of RC_ENTITY_LISTS) if (k in config) config[k] = rcListKeep(config[k], this._config[k]);
@@ -213,9 +210,19 @@ export const rcEditor = ({ card, helpers, schema, autos = {} }) => {
         for (const [k, auto] of Object.entries(autos)) data[k] ??= auto(h, this._config);
         return data;
       });
-      this._form.schema = rcMemo(memo, "schema", [lang, this._config, h.entities, h.devices, h.areas], () =>
+      // The schema carries translated labels: it is built again when they change too, e.g. once the language's
+      // translations have loaded after a first render in English, with new label functions so that the field names
+      // are translated again as well.
+      const texts = rcT(i18n, lang, "ed_show_title");
+      const built = rcMemo(memo, "schema", [lang, texts, this._config, h.entities, h.devices, h.areas], () =>
         schema(lang, h, this._config),
       );
+      if (built !== this._form.schema) {
+        this._form.computeLabel = (s) => rcT(i18n, this._lang, `ed_${s.name}`);
+        this._form.computeHelper = (s) =>
+          helpers.includes(s.name) ? rcT(i18n, this._lang, `ed_${s.name}_helper`) : undefined;
+        this._form.schema = built;
+      }
     }
   };
 };

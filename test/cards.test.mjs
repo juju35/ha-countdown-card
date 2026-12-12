@@ -257,3 +257,26 @@ test("plurals: the age a birthday reaches, in Polish, Romanian and Russian", asy
   const ru = await card("ru");
   assert.deepEqual([21, 3, 9].map((n) => ru._tn("turns", n)), ["исполняется 21 год", "исполняется 3 года", "исполняется 9 лет"]);
 });
+
+test("the editor sets its schema and labels again once the language's translations are in", () => {
+  // Until its file has loaded, a language reads the English texts (scripts/i18n-split.mjs).
+  const saved = [cd.RC_I18N, cd.CD_I18N].map((t) => [t, { ...t.fr }]);
+  for (const [t] of saved) for (const k of Object.keys(t.fr)) t.fr[k] = t.en[k] ?? t.fr[k];
+  try {
+    const ed = new (cd.customElements.get("countdown-card-editor"))();
+    const config = { type: "custom:countdown-card", language: "fr" };
+    ed.setConfig(config);
+    ed.hass = makeHass();
+    const form = ed.children[0];
+    const [schema, label] = [form.schema, form.computeLabel];
+    assert.equal(label({ name: "show_title" }), cd.RC_I18N.en.ed_show_title ?? cd.CD_I18N.en.ed_show_title);
+    for (const [t, fr] of saved) Object.assign(t.fr, fr);
+    // The redraw the translations loader asks for once the file is in.
+    ed.setConfig(config);
+    assert.notEqual(form.schema, schema);
+    assert.notEqual(form.computeLabel, label);
+    assert.equal(form.computeLabel({ name: "show_title" }), "Afficher le titre");
+  } finally {
+    for (const [t, fr] of saved) Object.assign(t.fr, fr);
+  }
+});
