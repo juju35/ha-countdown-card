@@ -476,7 +476,17 @@ rcRegister(CountdownCard, CountdownCardEditor, "Countdown Card", "The days left 
 // ── Mini card ────────────────────────────────────────────────────────────────
 // The next event on two lines: the title and when, its name and the age reached as chips, and its calendar page at the
 // right of the banner; the zoom button opens the full card in place.
-class CountdownMiniCard extends rcMini(CountdownCard, "countdown-mini-card", "") {
+class CountdownMiniCard extends rcMini(
+  CountdownCard,
+  "countdown-mini-card",
+  `
+    /* illustration: false — the line under the title, written like a chip of the plain mini card. */
+    .mini .evt { all: unset; display: block; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 0 5px 0 4px; font-size: 12px; font-weight: 500;
+                 line-height: 24px; color: var(--primary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini .evt[data-id] { cursor: pointer; }
+    .mini .evt:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 4px; }
+  `,
+) {
   getCardSize() {
     return this._zoomed ? super.getCardSize() : 1;
   }
@@ -492,10 +502,21 @@ class CountdownMiniCard extends rcMini(CountdownCard, "countdown-mini-card", "")
     const line = `<button class="subt evt"${e?.id ? ` data-id="${rcEsc(e.id)}"` : ""} title="${rcEsc(text)}">${rcEsc(text)}</button>`;
     const page = e ? cdPage({ night, month: this._date(e.date, { month: "short" }).replace(".", "").toUpperCase(), day: this._date(e.date, { day: "numeric" }), type: e.type }) : "";
     const c = this._config;
-    this.shadowRoot.innerHTML = `<style>${RC_BASE_STYLES}${this.constructor.styles}</style>
+    // `illustration: false`: the plain mini card, like the full card's plain header.
+    const banner = c.illustration !== false;
+    if (banner)
+      this.shadowRoot.innerHTML = `<style>${RC_BASE_STYLES}${this.constructor.styles}</style>
       <ha-card class="lvl-${e ? e.type : "none"} st-${m.state} bn${dark ? " dk" : ""}">${this._banner(m, line, page, status)}</ha-card>`;
+    else
+      this._paintMini({
+        level: e ? e.type : "none",
+        icon: e ? e.icon || CD_ICONS[e.type] : "mdi:calendar-star",
+        status,
+        chips: line,
+        cls: ` st-${m.state}${dark ? " dk" : ""}`,
+      });
     const root = this.shadowRoot;
-    if (c.navigation_path) rcBindNav(root.querySelector(".head"), c.navigation_path);
+    if (banner && c.navigation_path) rcBindNav(root.querySelector(".head"), c.navigation_path);
     for (const el of root.querySelectorAll(".evt[data-id]")) el.addEventListener("click", () => rcMoreInfo(this, el.dataset.id));
     this._fitPill();
   }
