@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.3 - 2026-12-13
+
+### Fixes
+- Mini card: `illustration: false` now applies to the collapsed view too. Only the expanded view honoured it: the collapsed card kept the illustrated header. It now shows the plain compact header — the event's icon, the title, when it is and the line with its name and age — and the zoom button works as before.
+
 ## 1.2.2 - 2026-12-10
 
 ### Fixes

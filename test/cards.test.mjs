@@ -211,6 +211,24 @@ test("mini card: when, the name and the age on one line, and the calendar page",
   assert.match(card.shadowRoot.innerHTML, /class="hero t-birthday"/);
 });
 
+test("mini card: illustration false is plain collapsed and zoomed, true or omitted keeps the banner", async () => {
+  for (const extra of [{}, { illustration: true }]) {
+    const c = await make("countdown-mini-card", { ...ALL, ...extra });
+    assert.match(c.shadowRoot.innerHTML, /class="banner/, JSON.stringify(extra));
+  }
+  const card = await make("countdown-mini-card", { ...ALL, ...{ illustration: false } });
+  const html = card.shadowRoot.innerHTML;
+  assert.doesNotMatch(html, /class="banner/, "no banner collapsed");
+  assert.match(html, /<div class="mini">/);
+  assert.match(html, /<span class="st" title="In 3 days">/);
+  assert.match(html, /<button class="subt evt"[^>]*>Sam&#39;s birthday — turns 9<\/button>/);
+  card._zoomed = true;
+  card._sig = null;
+  card._render();
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /class="banner/, "no banner zoomed");
+  assert.match(card.shadowRoot.innerHTML, /class="hero t-birthday"/);
+});
+
 test("the rows open their entity's details", async () => {
   const card = await make("countdown-card", ALL);
   const events = [];
