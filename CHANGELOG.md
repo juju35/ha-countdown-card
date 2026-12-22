@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 - 2026-12-22
+
+### Features
+- The illustrated header takes the setting of the next event: a birthday table with its cake, balloons and bunting, the beach for the holidays, a departure hall with a plane taking off for a trip, a table for two for an anniversary, a stage for any other event.
+- The calendar page also shows the month; on the day itself, confetti fall over the picture, whatever the event.
+- The mini card shows the same setting behind its calendar page.
+- The picture fades in right of the text, whatever the length of the title and the width of the card.
+
 ## 1.2.3 - 2026-12-13
 
 ### Fixes
