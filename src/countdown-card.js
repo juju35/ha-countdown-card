@@ -27,47 +27,14 @@ const CD_LOOP = 3;
 const CD_REFRESH = 30 * 60 * 1000;
 
 // ── Banner ───────────────────────────────────────────────────────────────────
-// The illustrated header's scene: 200 × 80, drawn to the banner's right edge. Bunting across the top, a calendar page
-// showing the next event's day on a band of its type's colour, a present and two balloons that sway; confetti fall on
-// the day itself. By night (the dark theme), a darker room.
-const cdScene = ({ night, day, today, animate, type }) => {
-  const band = CD_COLORS[type] || CD_COLORS.birthday;
-  const flags = ["#e64980", "#f59f00", "#1c7ed6", "#37b24d", "#7048e8"];
-  const bunting = Array.from({ length: 9 }, (_, i) => {
-    const x = 14 + i * 20;
-    const y = 6 + Math.sin((i / 8) * Math.PI) * 6;
-    return `<path d="M${x} ${y} l7 0 l-3.5 9z" fill="${flags[i % flags.length]}"/>`;
-  }).join("");
-  const sway = (cx, delay) =>
-    animate ? `<animateTransform attributeName="transform" type="rotate" values="-4 ${cx} 76;4 ${cx} 76;-4 ${cx} 76" dur="${CD_LOOP}s" begin="${delay}s" repeatCount="indefinite"/>` : "";
-  const balloon = (cx, color, delay) =>
-    `<g><path d="M${cx} 40 Q${cx - 3} 56 ${cx} 76" fill="none" stroke="${night ? "#8c7f95" : "#9c8478"}" stroke-width=".8"/><ellipse cx="${cx}" cy="30" rx="8" ry="10" fill="${color}"/><ellipse cx="${cx - 3}" cy="26" rx="2" ry="3" fill="#fff" opacity=".45"/>${sway(cx, delay)}</g>`;
-  const confetti = today
-    ? Array.from({ length: 14 }, (_, i) => {
-        const x = 8 + ((i * 37) % 188);
-        const c = flags[i % flags.length];
-        const begin = ((i * CD_LOOP) / 14).toFixed(2);
-        if (!animate) return `<rect x="${x}" y="${(12 + ((i * 23) % 56)).toFixed(0)}" width="3" height="5" rx="1" fill="${c}" transform="rotate(${(i * 47) % 180} ${x} ${12 + ((i * 23) % 56)})"/>`;
-        return `<rect x="${x}" y="-6" width="3" height="5" rx="1" fill="${c}"><animate attributeName="y" from="-6" to="80" dur="${CD_LOOP}s" begin="${begin}s" repeatCount="indefinite"/></rect>`;
-      }).join("")
-    : "";
-  return `<path d="M8 6 Q100 20 194 6" fill="none" stroke="${night ? "#8c7f95" : "#b08968"}" stroke-width=".8"/>${bunting}
-    <g class="page"><rect x="62" y="42" width="26" height="32" rx="3" fill="${night ? "#3b3141" : "#fff"}" stroke="${night ? "#524659" : "#e2d6dc"}"/>
-      <rect x="62" y="42" width="26" height="8" rx="3" fill="${band}"/><rect x="62" y="47" width="26" height="3" fill="${band}"/>
-      <text x="75" y="68" text-anchor="middle" font-family="Roboto,sans-serif" font-size="13" font-weight="700" fill="${night ? "#fff" : "#0d2a45"}">${rcEsc(day)}</text></g>
-    <g class="gift"><rect x="98" y="54" width="26" height="20" fill="#7048e8"/><rect x="96" y="49" width="30" height="6" fill="#845ef7"/>
-      <rect x="108" y="49" width="6" height="25" fill="#fcc419"/><path d="M111 49 q-8 -8 -10 -2 q2 4 10 2 q8 -8 10 -2 q-2 4 -10 2" fill="none" stroke="#fcc419" stroke-width="2"/></g>
-    ${balloon(156, "#f783ac", 0)}${balloon(176, "#74c0fc", CD_LOOP / 2)}${confetti}`;
-};
-
 // The mini card's calendar page: the month on a band of the event's colour, its day, its type's icon.
 const cdPage = ({ night, month, day, type }) => {
   const c = CD_COLORS[type];
-  return `<g transform="translate(140 6)"><rect width="42" height="58" rx="6" fill="${night ? "#3b3141" : "#fff"}" stroke="${night ? "#524659" : "#ead9e1"}"/>
+  return `<rect x=".5" y=".5" width="41" height="57" rx="6" fill="${night ? "#3b3141" : "#fff"}" stroke="${night ? "#6b5c73" : "#d9ccd3"}"/>
     <path d="M0 6a6 6 0 0 1 6-6h30a6 6 0 0 1 6 6v8H0z" fill="${c}"/>
     <text x="21" y="11" text-anchor="middle" font-family="Roboto,sans-serif" font-size="8" font-weight="700" fill="#fff">${rcEsc(month)}</text>
     <text x="21" y="36" text-anchor="middle" font-family="Roboto,sans-serif" font-size="18" font-weight="700" fill="${night ? "#fff" : "#0d2a45"}">${rcEsc(day)}</text>
-    <path transform="translate(15.5 40.5) scale(.46)" d="${CD_PATHS[type]}" fill="${c}"/></g>`;
+    <path transform="translate(15.5 40.5) scale(.46)" d="${CD_PATHS[type]}" fill="${c}"/>`;
 };
 
 // The status pill's place, decided by measurement after each render and each new width (the same rule on every
@@ -243,22 +210,41 @@ class CountdownCard extends RcCard {
     return "";
   }
 
-  // The illustrated header: the badge, the title, `sub` and the pill on the left, the party at the right, a 10 px
-  // parquet strip edge to edge. `scene`: the room's drawing (the mini card draws its calendar page there).
-  _banner(m, sub, scene, pill = "") {
+  // The illustrated header: the badge, the title, `sub` and the pill on the left, the setting of the next event at the right, a 10 px
+  // ground strip edge to edge. `scene`: the drawing; `page`: the mini card's calendar page, in front of it.
+  _banner(m, sub, scene, pill = "", page = "") {
     const c = this._config;
     const nav = c.navigation_path;
     const night = this._night();
     const chip = pill ? `<span class="bpill" title="${rcEsc(pill)}" aria-label="${rcEsc(pill)}"><span class="bdot"></span><span class="bpt">${rcEsc(pill)}</span></span>` : "";
     return `
-      <div class="banner${night ? " night" : ""}">
+      <div class="banner p-${m.next?.type ?? "birthday"}${night ? " night" : ""}">
         <div class="head${nav ? " nav" : ""}"${nav ? ' role="link" tabindex="0"' : ""}>
           <div class="badge"><ha-icon icon="${rcEsc(m.next ? m.next.icon || CD_ICONS[m.next.type] : "mdi:calendar-star")}"></ha-icon></div>
           <div class="tt"><div class="trow"><div class="title">${rcEsc(m.name)}</div>${chip}</div>${sub}</div>
         </div>
-        <svg class="room" viewBox="0 0 200 80" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">${scene}</svg>
+        <svg class="room" viewBox="200 0 230 80" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">${scene}</svg>${page ? `<svg class="cal" viewBox="0 0 42 58" aria-hidden="true">${page}</svg>` : ""}
         <div class="ground"></div>
       </div>`;
+  }
+
+  // The picture of the next event's type, its date on the calendar page.
+  _scene(m, mini = false) {
+    const e = m.next;
+    return countdownScene({
+      night: this._night(),
+      type: e?.type,
+      month: e ? this._month(e) : "",
+      day: e ? this._date(e.date, { day: "numeric" }) : "",
+      color: CD_COLORS[e?.type] || CD_COLORS.birthday,
+      today: m.state === "today",
+      mini,
+      loop: this._animate() ? CD_LOOP : 0,
+    });
+  }
+
+  _month(e) {
+    return this._date(e.date, { month: "short" }).replace(".", "").toUpperCase();
   }
 
   // The status pill's place, on the banner and on the classic header (see cdPlacePill).
@@ -267,6 +253,7 @@ class CountdownCard extends RcCard {
       const banner = row.closest(".banner");
       cdPlacePill(banner || row.closest(".head"), row, banner?.querySelector(".ground"));
     }
+    fitScene(this.shadowRoot, ".trow > .title, .subt, .bpill", 0.6);
   }
 
   // The next event in big: its icon, the days left, its name with the age or the years, its date.
@@ -309,10 +296,9 @@ class CountdownCard extends RcCard {
     const night = this._night();
     if (!this._changed([m.items, m.state, dark, night])) return;
     const level = m.next ? m.next.type : "none";
-    const scene = cdScene({ night, day: m.next ? this._date(m.next.date, { day: "numeric" }) : "", today: m.state === "today", animate: this._animate(), type: m.next?.type });
     const head =
       c.illustration !== false
-        ? this._banner(m, this._sub(m), scene)
+        ? this._banner(m, this._sub(m), this._scene(m))
         : `<div class="head${c.navigation_path ? " nav" : ""}"${c.navigation_path ? ' role="link" tabindex="0"' : ""}>
             <div class="badge"><ha-icon icon="${rcEsc(m.next ? m.next.icon || CD_ICONS[m.next.type] : "mdi:calendar-star")}"></ha-icon></div>
             <div class="tt"><div class="trow"><div class="title">${rcEsc(m.name)}</div></div>${this._sub(m)}</div>
@@ -373,12 +359,19 @@ class CountdownCard extends RcCard {
       .hi { width: 56px; height: 56px; } .hi ha-icon { --mdc-icon-size: 30px; }
       .bn { font-size: 36px; }
     }
-    /* Illustrated header (banner): 90 px, edge to edge, the title on a pink party wall, the party at the right, a 10 px
+    /* Illustrated header (banner): 90 px, edge to edge, the title on a pink party wall, the picture at the right, a 10 px
        parquet strip at the bottom. The badge's icon is in the next event's colour, by day and night. */
     .banner { position: relative; display: flex; height: 90px; margin: -12px -12px 0; overflow: hidden;
-              background: linear-gradient(180deg, #fff0f5 0%, #f8e1ea 100%);
+              --stripes: repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 8px, transparent 8px 16px); --skirt: linear-gradient(#fff, #fff) 0 calc(100% - 10px) / 100% 6px no-repeat;
+              background: var(--skirt), var(--stripes), linear-gradient(180deg, #fff0f5, #fbd7e4);
               --bt: #0d2a45; --bs: #3b5b78; --ic: color-mix(in srgb, var(--c) 85%, #10283f); --sw: min(200px, 56%); }
-    .banner.night { background: linear-gradient(180deg, #241a2b 0%, #2f2238 100%); --bt: #fff; --bs: rgba(255,255,255,.78); --ic: color-mix(in srgb, var(--c) 72%, #fff); }
+    .banner.night { --stripes: repeating-linear-gradient(90deg, rgba(255,255,255,.03) 0 8px, transparent 8px 16px); --skirt: linear-gradient(#3f4656, #3f4656) 0 calc(100% - 10px) / 100% 6px no-repeat;
+                    background: var(--skirt), var(--stripes), linear-gradient(180deg, #3b2335, #4b2d43); --bt: #fff; --bs: rgba(255,255,255,.78); --ic: color-mix(in srgb, var(--c) 72%, #fff); }
+    /* The wall (or the sky) of each type of event. */
+    .banner.p-holiday { background: linear-gradient(180deg, #bfe6fb, #eaf7fe); } .banner.p-holiday.night { background: linear-gradient(180deg, #14233f, #2c4570); }
+    .banner.p-trip { background: var(--skirt), linear-gradient(180deg, #e3f4f6, #bfe0e5); } .banner.p-trip.night { background: var(--skirt), linear-gradient(180deg, #1f3238, #2c464e); }
+    .banner.p-anniversary { background: var(--skirt), var(--stripes), linear-gradient(180deg, #f3ecfd, #dccff5); } .banner.p-anniversary.night { background: var(--skirt), var(--stripes), linear-gradient(180deg, #2a2140, #3b2f58); }
+    .banner.p-event { background: linear-gradient(180deg, #fdeedd, #f7d0a2); } .banner.p-event.night { background: linear-gradient(180deg, #2f2430, #46323f); }
     /* The badge's icon: the event's colour today and in the coming week, grey further off or with nothing coming. */
     .st-later .banner, .st-none .banner { --ic: #6b7680; }
     .st-later .banner.night, .st-none .banner.night { --ic: #a7b0b8; }
@@ -389,9 +382,13 @@ class CountdownCard extends RcCard {
     .banner.night .badge { background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
     .banner .title { color: var(--bt); }
     .banner .subt { color: var(--bs); font-size: 13px; }
-    .banner .room { position: absolute; right: 0; bottom: 10px; width: var(--sw); height: calc(80px * var(--sk, 1)); }
-    .banner .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: repeating-linear-gradient(90deg, #c8956a 0 22px, #d9ad84 22px 44px); }
-    .banner.night .ground { background: repeating-linear-gradient(90deg, #4a3628 0 22px, #5a4232 22px 44px); }
+    .banner .room { position: absolute; right: 0; bottom: 10px; width: calc(230px * var(--sk, 1)); height: calc(80px * var(--sk, 1));
+                    -webkit-mask-image: linear-gradient(90deg, transparent var(--sf0, 0px), #000 var(--sf1, 34px)); mask-image: linear-gradient(90deg, transparent var(--sf0, 0px), #000 var(--sf1, 34px)); }
+    /* The mini card's calendar page, in front of the picture, clear of the zoom button. */
+    .banner .cal { position: absolute; right: 34px; bottom: 14px; width: 42px; height: 58px; }
+    .banner .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: linear-gradient(#a57a4e, #a57a4e) 0 0 / 100% 1px no-repeat, repeating-linear-gradient(90deg, #c79a6b 0 40px, #b98a5c 40px 41px); }
+    .banner.night .ground { background: linear-gradient(#6b4d3a, #6b4d3a) 0 0 / 100% 1px no-repeat, repeating-linear-gradient(90deg, #5b4130 0 40px, #4a3426 40px 41px); }
+    .p-holiday .ground { background: linear-gradient(180deg, #f3d79a, #e6c27c); } .p-holiday.night .ground { background: linear-gradient(180deg, #7d6a45, #665536); }
     /* The mini card's expand / collapse button: 24 px, frosted, 5 px from the banner's top right corner. */
     .banner .zoom { position: absolute; z-index: 2; top: 5px; right: 5px; width: 24px; height: 24px; margin: 0; color: #33506b;
                     background: rgba(255,255,255,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.7); backdrop-filter: blur(4px); }
@@ -429,17 +426,15 @@ class CountdownCard extends RcCard {
     /* The mini card: the banner alone, its readings as chips on the wall. */
     ha-card.bn { padding: 0; }
     ha-card.bn > .banner { margin: 0; --sw: min(200px, 46%); }
-    /* Narrower cards: the party is drawn smaller (75 %, 62 %, then 50 % of its height, its left part cropped). */
-    @container (max-width: 420px) { .banner, ha-card.bn > .banner { --sw: 150px; --sk: .75; } }
+    /* Narrower cards: less room kept for the picture beside the text, then a smaller picture (62 %, 50 %). */
+    @container (max-width: 420px) { .banner, ha-card.bn > .banner { --sw: 150px; } }
     @container (max-width: 340px) { .banner, ha-card.bn > .banner { --sw: 112px; --sk: .62; } }
     @container (max-width: 260px) { .banner, ha-card.bn > .banner { --sw: 70px; --sk: .5; } }
-    /* The mini card's calendar page stays whole: it is drawn at the right, clear of the zoom button. */
-    ha-card.bn > .banner .room { right: 34px; }
     /* The calendar page is narrow: the mini card's text keeps the rest of the banner, so the status pill stays on the
        title row and the card reads on two lines. */
-    ha-card.bn > .banner { --sw: 72px; }
+    ha-card.bn > .banner { --sw: 80px; }
     /* Under 340 px the event's line needs the room: the calendar page is hidden, as the other mini cards hide theirs. */
-    @container (max-width: 340px) { ha-card.bn > .banner .room { display: none; } ha-card.bn > .banner .head { padding-right: 34px; } }
+    @container (max-width: 340px) { ha-card.bn > .banner :is(.room, .cal) { display: none; } ha-card.bn > .banner .head { padding-right: 34px; } }
     /* The mini card's second line: the event's name (and the age reached), plain text cut with an ellipsis. */
     .banner .evt { all: unset; display: block; min-width: 0; color: var(--bs); font-size: 13px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .banner .evt[data-id] { cursor: pointer; }
@@ -500,13 +495,13 @@ class CountdownMiniCard extends rcMini(
     // The event's name and the age reached on one line, as the full card's hero writes them.
     const text = e ? (e.years ? `${e.name} — ${this._extra(e)}` : e.name) : this._t("nothing");
     const line = `<button class="subt evt"${e?.id ? ` data-id="${rcEsc(e.id)}"` : ""} title="${rcEsc(text)}">${rcEsc(text)}</button>`;
-    const page = e ? cdPage({ night, month: this._date(e.date, { month: "short" }).replace(".", "").toUpperCase(), day: this._date(e.date, { day: "numeric" }), type: e.type }) : "";
+    const page = e ? cdPage({ night, month: this._month(e), day: this._date(e.date, { day: "numeric" }), type: e.type }) : "";
     const c = this._config;
     // `illustration: false`: the plain mini card, like the full card's plain header.
     const banner = c.illustration !== false;
     if (banner)
       this.shadowRoot.innerHTML = `<style>${RC_BASE_STYLES}${this.constructor.styles}</style>
-      <ha-card class="lvl-${e ? e.type : "none"} st-${m.state} bn${dark ? " dk" : ""}">${this._banner(m, line, page, status)}</ha-card>`;
+      <ha-card class="lvl-${e ? e.type : "none"} st-${m.state} bn${dark ? " dk" : ""}">${this._banner(m, line, this._scene(m, true), status, page)}</ha-card>`;
     else
       this._paintMini({
         level: e ? e.type : "none",
