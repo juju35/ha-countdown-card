@@ -500,8 +500,7 @@ class CountdownMiniCard extends rcMini(
     // `illustration: false`: the plain mini card, like the full card's plain header.
     const banner = c.illustration !== false;
     if (banner)
-      this.shadowRoot.innerHTML = `<style>${RC_BASE_STYLES}${this.constructor.styles}</style>
-      <ha-card class="lvl-${e ? e.type : "none"} st-${m.state} bn${dark ? " dk" : ""}">${this._banner(m, line, this._scene(m, true), status, page)}</ha-card>`;
+      this._fill(`lvl-${e ? e.type : "none"} st-${m.state} bn${dark ? " dk" : ""}`, this._banner(m, line, this._scene(m, true), status, page));
     else
       this._paintMini({
         level: e ? e.type : "none",
