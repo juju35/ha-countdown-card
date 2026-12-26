@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 - 2026-12-26
+
+### Features
+- **A trip has its boarding pass**: when the next event is a trip with a last day (`end`), a weather entity or a packing list, the card shows the days before departure, the return and the length.
+- **The weather of the trip** (`trip_weather`, or `weather` on an event): the forecast of the destination for the days of the trip, and the temperature on arrival.
+- **The packing list** (`trip_packing`, or `packing` on an event): a to-do list ticked off in the card. It opens a week before the departure, shows what is missing, and folds to one line once everything is packed.
+- Mini card: the weather on arrival and what is left to pack, under the banner.
+
 ## 1.3.1 - 2026-12-26
 
 ### Fixes

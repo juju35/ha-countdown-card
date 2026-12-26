@@ -19,10 +19,10 @@ const browser = built ? await harness?.launch().catch((err) => {
 after(() => browser?.close());
 
 test("a redraw keeps the scroll position", { skip: !browser && "no Chromium or no build" }, async () => {
-  const page = await harness.openServedPage(browser, { theme: "light", width: 460, script: mock.pageScript("soon") });
-  await page.setViewportSize({ width: 500, height: 400 });
-  for (const tag of ["countdown-card", "countdown-mini-card"]) {
-    const { hass, config } = mock.setup({ scene: "soon", config: {} });
+  for (const [tag, scene] of ["countdown-card", "countdown-mini-card"].flatMap((t) => ["soon", "trip"].map((s) => [t, s]))) {
+    const page = await harness.openServedPage(browser, { theme: "light", width: 460, script: mock.pageScript(scene) });
+    await page.setViewportSize({ width: 500, height: 400 });
+    const { hass, config } = mock.setup({ scene, config: {} });
     const out = await page.evaluate(
       async ({ tag, hass, config }) => {
         const frames = async (n) => {
@@ -35,7 +35,7 @@ test("a redraw keeps the scroll position", { skip: !browser && "no Chromium or n
         el.setConfig({ type: `custom:${tag}`, ...config });
         const update = () => {
           el._sig = null;
-          el.hass = { ...hass, themes: { darkMode: false }, callService: async () => {}, callWS: window.__ws };
+          el.hass = { ...hass, themes: { darkMode: false }, callService: async () => {}, callWS: window.__ws, connection: window.__connection };
         };
         update();
         root.appendChild(el);
@@ -51,8 +51,49 @@ test("a redraw keeps the scroll position", { skip: !browser && "no Chromium or n
       },
       { tag, hass, config },
     );
-    assert.ok(out.redrawn && out.before[0] > 0, `${tag}: drawn again, on a scrolled page`);
-    assert.deepEqual(out.after, out.before, tag);
+    assert.ok(out.redrawn && out.before[0] > 0, `${tag}, ${scene}: drawn again, on a scrolled page`);
+    assert.deepEqual(out.after, out.before, `${tag}, ${scene}`);
+    await page.close();
   }
-  await page.close();
+});
+
+// The heights of a card at its first frames, then once Home Assistant's answers are in (they take a moment).
+const heights = (page, tag, hass, config, times) =>
+  page.evaluate(
+    async ({ tag, hass, config, times }) => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const { subscribeMessage } = window.__connection;
+      const connection = { subscribeMessage: async (...args) => (await wait(80), subscribeMessage(...args)) };
+      const out = [];
+      for (let i = 0; i < times; i++) {
+        const el = document.createElement(tag);
+        el.setConfig({ type: `custom:${tag}`, ...config });
+        el.hass = { ...hass, callService: async () => {}, callApi: async (...args) => (await wait(80), window.__api.apply(hass, args)), connection };
+        document.getElementById("root").replaceChildren(el);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const start = el.offsetHeight;
+        await wait(300);
+        out.push([start, el.offsetHeight]);
+      }
+      return out;
+    },
+    { tag, hass, config, times },
+  );
+
+test("a card built again, at a change of view or in the page loaded again, has its full height at once", { skip: !browser && "no Chromium or no build" }, async () => {
+  for (const [tag, scene] of ["countdown-card", "countdown-mini-card"].flatMap((t) => ["soon", "trip"].map((s) => [t, s]))) {
+    const { hass, config } = mock.setup({ scene, config: {} });
+    const open = async (saved) => {
+      const page = await harness.openServedPage(browser, { theme: "light", width: 460, script: `${mock.pageScript(scene)}\nif (${JSON.stringify(saved ?? null)}) sessionStorage.setItem("ha-countdown-card", ${JSON.stringify(saved ?? "")});` });
+      return page;
+    };
+    const page = await open();
+    const [first, again] = await heights(page, tag, hass, config, 2);
+    assert.deepEqual(again, [first[1], first[1]], `${tag}, ${scene}`);
+    const saved = await page.evaluate(() => sessionStorage.getItem("ha-countdown-card"));
+    await page.close();
+    const loaded = await open(saved);
+    assert.deepEqual(await heights(loaded, tag, hass, config, 1), [[first[1], first[1]]], `${tag}, ${scene}, loaded again`);
+    await loaded.close();
+  }
 });
