@@ -1,5 +1,5 @@
 // The status pill in Chromium (needs `npm run build`; skipped without Chromium), in en, fr, de, hu, el and ru, from
-// 190 to 500 px, on the folded mini card (the full card has none, its big event says it): on the title
+// 190 to 500 px, on the full card (banner and classic header) and the mini card (compact and expanded): on the title
 // row only with the whole title beside it; else on its own line under the subtitle, its label whole; or its dot
 // alone (always at 190 px). Nothing below the top of the banner's ground strip or out of the banner. The mini card's
 // expand / collapse button is a 24 px round button 5 px from the banner's top right corner.
@@ -17,7 +17,12 @@ const built = existsSync(new URL("../dist/ha-countdown-card.js", import.meta.url
 const browser = built ? await harness?.launch().catch(() => null) : null;
 after(() => browser?.close());
 
-const VARIANTS = [["countdown-mini-card", false, true]];
+const VARIANTS = [
+  ["countdown-card", false, true],
+  ["countdown-mini-card", false, true],
+  ["countdown-mini-card", true, true],
+  ["countdown-card", false, false],
+];
 
 test("status pill: whole title beside it, whole label or dot alone, inside the banner; zoom button at the corner", { skip: !browser && "no Chromium or no build" }, async () => {
   const failures = [];
