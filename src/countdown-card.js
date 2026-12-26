@@ -77,6 +77,15 @@ const cdPlacePill = (head, row, ground) => {
 };
 
 // ── Card ─────────────────────────────────────────────────────────────────────
+// What was read of the calendars, the forecasts and the lists, kept from one card to the next: Home Assistant builds the
+// cards again at every change of view, and a card filled late would move the page.
+const CD_KEPT = new Map();
+const cdKeep = (key, value) => {
+  CD_KEPT.delete(key);
+  CD_KEPT.set(key, value);
+  if (CD_KEPT.size > 40) CD_KEPT.delete(CD_KEPT.keys().next().value);
+};
+
 class CountdownCard extends RcCard {
   static tag = "countdown-card";
   static i18n = CD_I18N;
@@ -136,6 +145,7 @@ class CountdownCard extends RcCard {
   async _fetch() {
     const h = this._hass;
     const ids = this._config.calendars || [];
+    const key = this._calKey();
     if (!h?.callApi || !ids.length || this._busy) return;
     this._busy = true;
     const today = cdMidnight(Date.now());
@@ -145,6 +155,7 @@ class CountdownCard extends RcCard {
     try {
       const lists = await Promise.all(ids.map((id) => Promise.resolve(h.callApi("GET", `calendars/${id}?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`)).catch(() => [])));
       this._cal = { day: today, key: ids.join(","), lists: Object.fromEntries(ids.map((id, i) => [id, lists[i]])) };
+      cdKeep(key, this._cal);
     } finally {
       this._busy = false;
     }
@@ -160,15 +171,25 @@ class CountdownCard extends RcCard {
     }
   }
 
+  _calKey() {
+    return `cal|${this._ahead()}|${(this._config.calendars || []).join(",")}`;
+  }
+
   // Every event of the next `days_ahead` days, soonest first.
   _collect() {
     const h = this._hass;
     const c = this._config;
     const today = cdMidnight(Date.now());
-    const cal = this._cal;
     const ids = c.calendars || [];
+    // At the first draw, what the last card read of the same calendars, until the answer is in.
+    const first = !this._cal;
+    if (first && ids.length) {
+      const known = CD_KEPT.get(this._calKey());
+      if (known?.day === today) this._cal = known;
+    }
+    const cal = this._cal;
     // Fetched at first, every CD_REFRESH, and at each new day.
-    if (ids.length && h.callApi && !this._busy && (!cal || cal.day !== today || cal.key !== ids.join(","))) this._fetch();
+    if (ids.length && h.callApi && !this._busy && (first || cal.day !== today || cal.key !== ids.join(","))) this._fetch();
     const entities = c.entities || (c.events || ids.length ? [] : cdSources(h));
     const all = [
       ...(c.events || []).map((e) => cdFromConfig(e, today)),
@@ -224,7 +245,8 @@ class CountdownCard extends RcCard {
     this._liveKey = key;
     for (const stop of this._stops || []) Promise.resolve(stop).then((off) => off?.(), () => {});
     this._stops = [];
-    this._live = {};
+    const seen = { forecast: `${forecast}|${weather}`, items: `todo|${packing}` };
+    this._live = key ? { forecast: forecast && CD_KEPT.get(seen.forecast), items: packing && CD_KEPT.get(seen.items) } : {};
     if (!key) return;
     const live = this._live;
     const follow = (message, keep) => {
@@ -242,10 +264,12 @@ class CountdownCard extends RcCard {
     if (forecast)
       follow({ type: "weather/subscribe_forecast", forecast_type: forecast, entity_id: weather }, (d) => {
         live.forecast = d?.forecast;
+        cdKeep(seen.forecast, live.forecast);
       });
     if (packing)
       follow({ type: "todo/item/subscribe", entity_id: packing }, (d) => {
         live.items = d?.items;
+        cdKeep(seen.items, live.items);
       });
   }
 
