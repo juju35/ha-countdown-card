@@ -78,12 +78,27 @@ const cdPlacePill = (head, row, ground) => {
 
 // ── Card ─────────────────────────────────────────────────────────────────────
 // What was read of the calendars, the forecasts and the lists, kept from one card to the next: Home Assistant builds the
-// cards again at every change of view, and a card filled late would move the page.
-const CD_KEPT = new Map();
+// cards again at every change of view, and a card filled late would move the page. Kept in the tab's session storage too,
+// for the page loaded again; gone with the tab.
+const CD_STORE = "ha-countdown-card";
+const cdKept = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(CD_STORE)) || [];
+  } catch {
+    // No storage (private browsing), or something else in it.
+    return [];
+  }
+};
+const CD_KEPT = new Map(cdKept());
 const cdKeep = (key, value) => {
   CD_KEPT.delete(key);
   CD_KEPT.set(key, value);
   if (CD_KEPT.size > 40) CD_KEPT.delete(CD_KEPT.keys().next().value);
+  try {
+    sessionStorage.setItem(CD_STORE, JSON.stringify([...CD_KEPT]));
+  } catch {
+    // Full or refused: this page's memory is enough.
+  }
 };
 
 class CountdownCard extends RcCard {
