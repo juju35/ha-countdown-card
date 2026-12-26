@@ -95,6 +95,13 @@ class CountdownCard extends RcCard {
   connectedCallback() {
     super.connectedCallback?.();
     this._timer ??= setInterval(() => this._fetch(), CD_REFRESH);
+    // A click elsewhere folds the packing list back.
+    this._foldTrip ??= watchOutside(this, (ev) => {
+      if (rcOutside(this, ev)) this._setPack({});
+    });
+    this._foldTrip.on();
+    // Back on the page: the trip's forecast and list are followed again.
+    if (this._config && this._hass) this._render();
     // A new width: the status pill is fitted again (in the next frame, and only for a new width).
     if (typeof ResizeObserver !== "function") return;
     this._resize ??= new ResizeObserver((entries) => {
@@ -112,6 +119,10 @@ class CountdownCard extends RcCard {
     super.disconnectedCallback?.();
     clearInterval(this._timer);
     this._timer = undefined;
+    this._foldTrip?.off();
+    this._pack = {};
+    this._watchTrip(null);
+    this._sig = null;
     this._resize?.disconnect();
     this._fitWidth = undefined;
     if (this._fitFrame) cancelAnimationFrame(this._fitFrame);
@@ -172,10 +183,77 @@ class CountdownCard extends RcCard {
     return {
       items,
       next,
+      trip: this._trip(next),
       state: !next ? "none" : next.days === 0 ? "today" : next.days <= 7 ? "soon" : "later",
       name: c.title || this._t("title"),
       today,
     };
+  }
+
+  // ── The next event when it is a trip ──
+  // Its forecast and its packing list: the event's own `weather` and `packing`, else the card's `trip_weather` and
+  // `trip_packing`. Null for another event, and for a trip with neither of them nor a last day (the plain hero).
+  _trip(e) {
+    const known = (id, domain) => (typeof id === "string" && id.startsWith(`${domain}.`) && this._hass.states[id] ? id : null);
+    const c = this._config;
+    const weather = e?.type === "trip" ? known(e.weather || c.trip_weather, "weather") : null;
+    const packing = e?.type === "trip" ? known(e.packing || c.trip_packing, "todo") : null;
+    this._watchTrip({ weather, packing });
+    const last = e?.end > e?.date ? e.end : null;
+    if (e?.type !== "trip" || !(weather || packing || last)) return null;
+    const live = this._live || {};
+    const list = packing && live.items ? cdPacking(live.items) : null;
+    return {
+      last,
+      weather,
+      days: weather ? cdTripForecast(live.forecast, e.date, last ?? e.date) : [],
+      pack: list?.total ? { ...list, id: packing, edit: Boolean(Number(this._hass.states[packing].attributes?.supported_features) & 4) } : null,
+      open: this._pack || {},
+    };
+  }
+
+  // Follows the forecast and the list of the next trip, while the card is on the page. What they send is kept, and the
+  // card drawn again only when it shows something else (_changed).
+  _watchTrip(want) {
+    const h = this._hass;
+    const { weather, packing } = want || {};
+    const forecast = weather ? cdForecastType(h.states[weather]) : null;
+    const on = this.isConnected && h?.connection?.subscribeMessage;
+    const key = on && (forecast || packing) ? `${forecast}|${forecast && weather}|${packing}` : "";
+    if (key === (this._liveKey || "")) return;
+    this._liveKey = key;
+    for (const stop of this._stops || []) Promise.resolve(stop).then((off) => off?.(), () => {});
+    this._stops = [];
+    this._live = {};
+    if (!key) return;
+    const live = this._live;
+    const follow = (message, keep) => {
+      const got = (data) => {
+        // A late answer for a trip no longer shown.
+        if (this._live !== live) return;
+        keep(data);
+        if (this._pressing) this._deferred = true;
+        else this._render();
+      };
+      const sub = Promise.resolve(h.connection.subscribeMessage(got, message));
+      sub.catch(() => {});
+      this._stops.push(sub);
+    };
+    if (forecast)
+      follow({ type: "weather/subscribe_forecast", forecast_type: forecast, entity_id: weather }, (d) => {
+        live.forecast = d?.forecast;
+      });
+    if (packing)
+      follow({ type: "todo/item/subscribe", entity_id: packing }, (d) => {
+        live.items = d?.items;
+      });
+  }
+
+  // The packing list unfolded or folded by hand (`list`), and what is already packed (`done`); {} back to the default.
+  _setPack(open) {
+    if (JSON.stringify(open) === JSON.stringify(this._pack || {})) return;
+    this._pack = open;
+    this._render();
   }
 
   _night() {
@@ -256,15 +334,71 @@ class CountdownCard extends RcCard {
     fitScene(this.shadowRoot, ".trow > .title, .subt, .bpill", 0.6);
   }
 
+  // The days left in big: "3 days", "Today!"; `more` after the unit.
+  _big(e, more = "") {
+    if (e.days === 0) return `<span class="bn0">${rcEsc(this._t("today_big"))}</span>`;
+    const [before, after] = this._t(rcPluralKey(CD_I18N, this._lang(), "day", e.days), { n: "\u0000" }).split("\u0000");
+    return `${before.trim() ? `<span class="bu">${rcEsc(before.trim())}</span>` : ""}<span class="bn">${e.days}</span><span class="bu">${rcEsc(`${after.trim()} ${more}`.trim())}</span>`;
+  }
+
+  // The boarding pass of a trip: its name and date, the days left, the return and the packing, the weather on arrival on
+  // its stub; then the forecast of its days and the packing list.
+  _pass(e, trip) {
+    const { days, pack, weather, last } = trip;
+    const short = { day: "numeric", month: "short" };
+    const nights = last ? Math.round((last - e.date) / 86400000) + 1 : 0;
+    const facts = [
+      last && ["back", this._date(last, short)],
+      last && ["length", this._tn("day", nights, { n: nights })],
+      pack && ["suitcase", pack.missing.length ? this._t("n_of", { n: pack.packed.length, total: pack.total }) : this._t("packed")],
+    ].filter(Boolean);
+    const arrival = days[0]?.date === e.date && days[0].hi != null ? days[0] : null;
+    const sky = (d) => CD_WEATHER[d.condition] || CD_WEATHER.exceptional;
+    const icon = (d) => `<ha-icon class="${sky(d)[1]}" icon="${sky(d)[0]}"></ha-icon>`;
+    const stub = !weather
+      ? ""
+      : arrival
+        ? `<span class="ps">${icon(arrival)}<b>${arrival.hi}°</b><small>${rcEsc(this._t("on_arrival"))}</small></span>`
+        : `<span class="ps"><ha-icon icon="mdi:weather-partly-cloudy"></ha-icon><small>${rcEsc(this._t("weather_soon"))}</small></span>`;
+    return `<button class="pass t-trip"${e.id ? ` data-id="${rcEsc(e.id)}"` : ""}>
+        <span class="ph"><ha-icon icon="${rcEsc(e.icon || CD_ICONS.trip)}"></ha-icon><span class="pn">${rcEsc(e.name)}</span><span class="pd">${rcEsc(this._date(e.date))}</span></span>
+        <span class="pb"><span class="pm"><span class="hb">${this._big(e, this._t("before_dep"))}</span>${
+          facts.length ? `<span class="pf">${facts.map(([k, v]) => `<span><small>${rcEsc(this._t(k))}</small><b>${rcEsc(v)}</b></span>`).join("")}</span>` : ""
+        }</span>${stub}</span>
+      </button>${
+        days.length > 1
+          ? `<div class="wx" style="--n:${days.length}">${days
+              .map((d) => `<div class="wd"><span>${rcEsc(this._date(d.date, { weekday: "short", day: "numeric" }))}</span>${icon(d)}<b>${d.hi ?? "–"}°${d.lo == null ? "" : ` <i>${d.lo}°</i>`}</b></div>`)
+              .join("")}</div>`
+          : ""
+      }${pack ? this._packing(e, trip) : ""}`;
+  }
+
+  // The packing list: one line while the departure is far or once everything is packed, else what is missing, with what
+  // is packed behind a line. A tap on an item ticks it in the to-do list.
+  _packing(e, { pack, open }) {
+    const { missing, packed, total } = pack;
+    const ready = !missing.length;
+    const shown = open.list ?? (!ready && e.days <= CD_PACK_DAYS);
+    const row = (i) =>
+      `<button class="ck${i.done ? " on" : ""}" role="checkbox" aria-checked="${i.done}" data-uid="${rcEsc(i.uid)}" data-k="${rcEsc(`ck-${i.uid}`)}"${pack.edit ? "" : " disabled"}><ha-icon icon="${i.done ? "mdi:checkbox-marked-outline" : "mdi:checkbox-blank-outline"}"></ha-icon><span>${rcEsc(i.name)}</span></button>`;
+    const fold = `<button class="pk" data-fold="list" data-k="fold" aria-expanded="${shown}">
+        <span class="ri${ready ? " ok" : ""}"><ha-icon icon="${ready ? "mdi:check" : "mdi:bag-suitcase"}"></ha-icon></span>
+        <span class="rt"><span class="rn">${rcEsc(this._t("suitcase"))}</span><span class="rs2">${rcEsc(ready ? this._t("all_packed") : this._t("to_pack", { n: missing.length }))}</span></span>
+        <span class="pc">${rcEsc(this._t("n_of", { n: packed.length, total }))}</span>
+        <ha-icon class="pv" icon="${shown ? "mdi:chevron-down" : "mdi:chevron-right"}"></ha-icon>
+      </button>`;
+    const done = packed.length
+      ? `${ready ? "" : `<button class="pk pa" data-fold="done" data-k="done" aria-expanded="${Boolean(open.done)}"><span>${rcEsc(this._t("already", { n: packed.length }))}</span><ha-icon class="pv" icon="${open.done ? "mdi:chevron-down" : "mdi:chevron-right"}"></ha-icon></button>`}${ready || open.done ? packed.map(row).join("") : ""}`
+      : "";
+    const share = Math.round((packed.length / total) * 100);
+    return `<div class="box pack t-trip">${fold}${shown ? `<div class="pg"><i style="width:${share}%"></i></div>${missing.map(row).join("")}${done}` : ""}</div>`;
+  }
+
   // The next event in big: its icon, the days left, its name with the age or the years, its date.
   _hero(e) {
     const extra = this._extra(e);
-    let big;
-    if (e.days === 0) big = `<span class="bn0">${rcEsc(this._t("today_big"))}</span>`;
-    else {
-      const [before, after] = this._t(rcPluralKey(CD_I18N, this._lang(), "day", e.days), { n: "\u0000" }).split("\u0000");
-      big = `${before.trim() ? `<span class="bu">${rcEsc(before.trim())}</span>` : ""}<span class="bn">${e.days}</span><span class="bu">${rcEsc(after.trim())}</span>`;
-    }
+    const big = this._big(e);
     const title = extra && e.years ? `${e.name} — ${extra}` : e.name;
     const date = [this._date(e.date), e.end && e.end > e.date ? this._date(e.end) : ""].filter(Boolean).join(" – ");
     return `<button class="hero t-${e.type}"${e.id ? ` data-id="${rcEsc(e.id)}"` : ""}>
@@ -294,7 +428,7 @@ class CountdownCard extends RcCard {
     const c = this._config;
     const dark = this._dark();
     const night = this._night();
-    if (!this._changed([m.items, m.state, dark, night])) return;
+    if (!this._changed([m.items, m.state, m.trip, dark, night])) return;
     const level = m.next ? m.next.type : "none";
     const head =
       c.illustration !== false
@@ -305,14 +439,24 @@ class CountdownCard extends RcCard {
           </div>`;
     const rest = m.items.slice(1);
     const body = m.next
-      ? `${this._hero(m.next)}${rest.length ? `<div class="box up"><div class="uh">${rcEsc(this._t("coming_up"))}</div>${rest.map((e) => this._row(e)).join("")}</div>` : ""}`
+      ? `${m.trip ? this._pass(m.next, m.trip) : this._hero(m.next)}${rest.length ? `<div class="box up"><div class="uh">${rcEsc(this._t("coming_up"))}</div>${rest.map((e) => this._row(e)).join("")}</div>` : ""}`
       : `<div class="box none">${rcEsc(this._t("nothing"))}</div>`;
     this._paint(level, head + body, "", ` st-${m.state}${m.state === "today" ? " today" : ""}${dark ? " dk" : ""}`);
     this._fitPill();
   }
 
   _bindAfter(root) {
-    for (const b of root.querySelectorAll(".hero[data-id], .row[data-id]") || []) b.addEventListener("click", () => rcMoreInfo(this, b.dataset.id));
+    for (const b of root.querySelectorAll(".hero[data-id], .pass[data-id], .row[data-id]") || []) b.addEventListener("click", () => rcMoreInfo(this, b.dataset.id));
+    for (const b of root.querySelectorAll(".pk[data-fold]") || [])
+      b.addEventListener("click", () => this._setPack({ ...this._pack, [b.dataset.fold]: b.getAttribute("aria-expanded") !== "true" }));
+    for (const b of root.querySelectorAll(".ck[data-uid]") || []) b.addEventListener("click", () => this._tick(b.dataset.uid));
+  }
+
+  // Ticks an item of the packing list, or unticks it; the list sends its new state back.
+  _tick(uid) {
+    const pack = this._items?.trip?.pack;
+    const item = pack && [...pack.missing, ...pack.packed].find((i) => i.uid === uid);
+    if (item) rcCall(this._hass, "todo", "update_item", { entity_id: pack.id, item: uid, status: item.done ? "needs_action" : "completed" });
   }
 
   static styles = `
@@ -353,11 +497,53 @@ class CountdownCard extends RcCard {
     .rs2 { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rp { flex: none; font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
           color: color-mix(in srgb, var(--t) 60%, var(--primary-text-color, #212121)); background: color-mix(in srgb, var(--t) 14%, transparent); }
+    /* A trip: its boarding pass (the stub behind a dashed line), the forecast of its days, the packing list. */
+    .pass { all: unset; box-sizing: border-box; display: block; width: 100%; margin-top: 12px; border-radius: 12px; overflow: hidden;
+            border: 1px solid color-mix(in srgb, var(--t) 24%, var(--divider-color, rgba(127,127,127,.2))); }
+    .pass[data-id] { cursor: pointer; }
+    .pass:focus-visible, .pk:focus-visible, .ck:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    .ph { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 14px; font-weight: 500;
+          color: color-mix(in srgb, var(--t) 65%, var(--primary-text-color, #212121)); background: color-mix(in srgb, var(--t) 14%, transparent); }
+    .ph ha-icon { --mdc-icon-size: 18px; flex: none; }
+    .pn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pd { flex: none; font-size: 12px; font-weight: 400; }
+    .pb { display: flex; }
+    .pm { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 14px; }
+    .pass .hb { flex-wrap: wrap; } .pass .bn { font-size: 38px; } .pass .bu { font-size: 16px; }
+    .pf { display: flex; flex-wrap: wrap; gap: 8px 24px; } .pf > span { display: flex; flex-direction: column; }
+    .pass small { font-size: 12px; color: var(--secondary-text-color); } .pf b { font-size: 14px; font-weight: 500; color: var(--primary-text-color); }
+    .ps { flex: none; box-sizing: border-box; width: 30%; max-width: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+          padding: 10px; text-align: center; border-inline-start: 2px dashed var(--divider-color, rgba(127,127,127,.3)); color: var(--secondary-text-color); }
+    .ps ha-icon { --mdc-icon-size: 36px; } .ps b { font-size: 22px; line-height: 1.2; color: var(--primary-text-color); }
+    .sun { color: color-mix(in srgb, #f59b00 80%, var(--primary-text-color, #212121)); } .rain { color: color-mix(in srgb, #1e88e5 80%, var(--primary-text-color, #212121)); }
+    .wx { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .wd { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px; border-radius: 10px; font-size: 12px; white-space: nowrap;
+          color: var(--secondary-text-color); background: var(--secondary-background-color, rgba(127,127,127,.08)); }
+    .wd ha-icon { --mdc-icon-size: 26px; } .wd b { font-size: 14px; font-weight: 500; color: var(--primary-text-color); }
+    .wd i { font-style: normal; font-weight: 400; color: var(--secondary-text-color); }
+    .pack { padding: 8px 10px; }
+    .pk { all: unset; box-sizing: border-box; width: 100%; min-height: 40px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+    .pk .ri.ok { --t: var(--rc-ok, #43a047); }
+    .pc { flex: none; font-size: 12px; color: var(--secondary-text-color); }
+    .pv { --mdc-icon-size: 20px; flex: none; color: var(--secondary-text-color); }
+    .pa { justify-content: space-between; font-size: 13px; color: var(--secondary-text-color); padding-inline-start: 4px; }
+    .pg { height: 6px; margin: 8px 0 4px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--t) 18%, transparent); }
+    .pg i { display: block; height: 100%; border-radius: 3px; background: var(--t); }
+    .ck { all: unset; box-sizing: border-box; width: 100%; min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 4px; font-size: 14px; cursor: pointer; color: var(--primary-text-color); }
+    .ck[disabled] { cursor: default; }
+    .ck ha-icon { --mdc-icon-size: 22px; flex: none; color: var(--secondary-text-color); } .ck span { min-width: 0; overflow-wrap: anywhere; }
+    .ck.on ha-icon { color: var(--t); } .ck.on span { text-decoration: line-through; color: var(--secondary-text-color); }
+    /* The mini card's line under the banner, for a trip. */
+    .tc { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
+    .tc span { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--primary-text-color);
+               background: color-mix(in srgb, var(--c) 14%, transparent); }
+    .tc ha-icon { --mdc-icon-size: 15px; }
     ha-card.dk .rp, ha-card.dk .hb { color: color-mix(in srgb, var(--t) 55%, #fff); }
     @container (max-width: 340px) {
       .hero { gap: 12px; padding: 12px; }
       .hi { width: 56px; height: 56px; } .hi ha-icon { --mdc-icon-size: 30px; }
       .bn { font-size: 36px; }
+      .pf { gap: 6px 14px; } .pm { padding: 12px 10px; } .wx { gap: 4px; } .wd ha-icon { --mdc-icon-size: 22px; } .wd b { font-size: 12px; }
     }
     /* Illustrated header (banner): 90 px, edge to edge, the title on a pink party wall, the picture at the right, a 10 px
        parquet strip at the bottom. The badge's icon is in the next event's colour, by day and night. */
@@ -448,6 +634,8 @@ const cdSchema = (booleans) => (lang) => [
   { name: "navigation_path", selector: { navigation: {} } },
   { name: "calendars", selector: { entity: { domain: "calendar", multiple: true } } },
   { name: "entities", selector: { entity: { domain: ["input_datetime", "sensor"], multiple: true } } },
+  { name: "trip_weather", selector: { entity: { domain: "weather" } } },
+  { name: "trip_packing", selector: { entity: { domain: "todo" } } },
   { name: "days_ahead", selector: { number: { min: 1, max: 1500, step: 1, mode: "box" } } },
   { name: "max_items", selector: { number: { min: 1, max: 12, step: 1, mode: "box" } } },
   ...rcBooleans(...booleans),
@@ -458,7 +646,7 @@ const cdSchema = (booleans) => (lang) => [
   ...rcAdvanced(CD_I18N, lang, "events", "language"),
 ];
 
-const CD_HELPERS = ["title", "calendars", "entities", "days_ahead", "max_items", "zoom", "events", "language"];
+const CD_HELPERS = ["title", "calendars", "entities", "trip_weather", "trip_packing", "days_ahead", "max_items", "zoom", "events", "language"];
 
 const CountdownCardEditor = rcEditor({
   card: CountdownCard,
@@ -489,7 +677,7 @@ class CountdownMiniCard extends rcMini(
   _drawMini(m) {
     const night = this._night();
     const dark = this._dark();
-    if (!this._changed(["mini", m.next, night, dark])) return;
+    if (!this._changed(["mini", m.next, m.trip, night, dark])) return;
     const e = m.next;
     const status = e ? this._when(e.days) : this._t("st_none");
     // The event's name and the age reached on one line, as the full card's hero writes them.
@@ -497,16 +685,24 @@ class CountdownMiniCard extends rcMini(
     const line = `<button class="subt evt"${e?.id ? ` data-id="${rcEsc(e.id)}"` : ""} title="${rcEsc(text)}">${rcEsc(text)}</button>`;
     const page = e ? cdPage({ night, month: this._month(e), day: this._date(e.date, { day: "numeric" }), type: e.type }) : "";
     const c = this._config;
+    // A trip: the weather on arrival and what is left to pack, under the banner.
+    const trip = m.trip;
+    const arrival = trip?.days[0]?.date === e?.date && trip?.days[0]?.hi != null ? trip.days[0] : null;
+    const chips = [
+      arrival && [(CD_WEATHER[arrival.condition] || CD_WEATHER.exceptional)[0], `${arrival.hi}° ${this._t("on_arrival")}`],
+      trip?.pack && ["mdi:bag-suitcase", trip.pack.missing.length ? this._t("to_pack", { n: trip.pack.missing.length }) : this._t("all_packed")],
+    ].filter(Boolean);
+    const more = chips.length ? `<div class="tc">${chips.map(([i, t]) => `<span><ha-icon icon="${i}"></ha-icon>${rcEsc(t)}</span>`).join("")}</div>` : "";
     // `illustration: false`: the plain mini card, like the full card's plain header.
     const banner = c.illustration !== false;
     if (banner)
-      this._fill(`lvl-${e ? e.type : "none"} st-${m.state} bn${dark ? " dk" : ""}`, this._banner(m, line, this._scene(m, true), status, page));
+      this._fill(`lvl-${e ? e.type : "none"} st-${m.state} bn${dark ? " dk" : ""}`, this._banner(m, line, this._scene(m, true), status, page) + more);
     else
       this._paintMini({
         level: e ? e.type : "none",
         icon: e ? e.icon || CD_ICONS[e.type] : "mdi:calendar-star",
         status,
-        chips: line,
+        chips: line + more,
         cls: ` st-${m.state}${dark ? " dk" : ""}`,
       });
     const root = this.shadowRoot;

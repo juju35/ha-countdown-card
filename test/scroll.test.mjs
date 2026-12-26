@@ -16,10 +16,10 @@ const browser = built ? await harness?.launch().catch(() => null) : null;
 after(() => browser?.close());
 
 test("a redraw keeps the scroll position", { skip: !browser && "no Chromium or no build" }, async () => {
-  const page = await harness.openServedPage(browser, { theme: "light", width: 460, script: mock.pageScript("soon") });
-  await page.setViewportSize({ width: 500, height: 400 });
-  for (const tag of ["countdown-card", "countdown-mini-card"]) {
-    const { hass, config } = mock.setup({ scene: "soon", config: {} });
+  for (const [tag, scene] of ["countdown-card", "countdown-mini-card"].flatMap((t) => ["soon", "trip"].map((s) => [t, s]))) {
+    const page = await harness.openServedPage(browser, { theme: "light", width: 460, script: mock.pageScript(scene) });
+    await page.setViewportSize({ width: 500, height: 400 });
+    const { hass, config } = mock.setup({ scene, config: {} });
     const out = await page.evaluate(
       async ({ tag, hass, config }) => {
         const frames = async (n) => {
@@ -32,7 +32,7 @@ test("a redraw keeps the scroll position", { skip: !browser && "no Chromium or n
         el.setConfig({ type: `custom:${tag}`, ...config });
         const update = () => {
           el._sig = null;
-          el.hass = { ...hass, themes: { darkMode: false }, callService: async () => {}, callWS: window.__ws };
+          el.hass = { ...hass, themes: { darkMode: false }, callService: async () => {}, callWS: window.__ws, connection: window.__connection };
         };
         update();
         root.appendChild(el);
@@ -48,8 +48,8 @@ test("a redraw keeps the scroll position", { skip: !browser && "no Chromium or n
       },
       { tag, hass, config },
     );
-    assert.ok(out.redrawn && out.before[0] > 0, `${tag}: drawn again, on a scrolled page`);
-    assert.deepEqual(out.after, out.before, tag);
+    assert.ok(out.redrawn && out.before[0] > 0, `${tag}, ${scene}: drawn again, on a scrolled page`);
+    assert.deepEqual(out.after, out.before, `${tag}, ${scene}`);
+    await page.close();
   }
-  await page.close();
 });

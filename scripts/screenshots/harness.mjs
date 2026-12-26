@@ -130,6 +130,7 @@ export const mountCard = (page, { tag, hass, config, dark = false, open = null }
         callService: async () => {},
         ...(window.__ws ? { callWS: window.__ws } : {}),
         ...(window.__api ? { callApi: window.__api } : {}),
+        ...(window.__connection ? { connection: window.__connection } : {}),
       };
       document.getElementById("root").appendChild(el);
       // A mouse click (detail 1), not a keyboard one: no focus ring left in the shot.

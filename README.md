@@ -34,6 +34,7 @@ A Lovelace card that **counts down** to birthdays, holidays and trips: the days 
 ## Features
 
 - **The next event in big**: its picture by type (a cake, a beach, a plane, a present), the days left, its name with the age reached or the years, and its date (with its last day for an event of several days)
+- **A trip has its boarding pass**: the days before departure, the return and the length; the weather of its days from a weather entity of the destination, and the packing list from a to-do list, ticked off in the card. The list opens a week before the departure, shows what is missing, and folds to one line once everything is packed
 - **Coming up**: the next ones with their date, the age, the years or how many days they last, and a pill with the days left
 - **Every kind of source**: calendars, Anniversaries sensors, date helpers, timestamp sensors, and a list of events in the card's config (yearly or not)
 - **Types found in the name** when not given — *birthday*, *holiday*, *trip*, *anniversary* — in the 22 languages of the card (*anniversaire de mariage* is a wedding anniversary, *anniversaire* a birthday)
@@ -52,6 +53,8 @@ The card reads the events of any calendar, date helpers and date sensors. Among 
 | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/images/google.png" alt="Google Calendar" height="16"> | [Google Calendar](https://www.home-assistant.io/integrations/google/) (built in) | Google calendars |
 | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/images/caldav.png" alt="CalDAV" height="16"> | [CalDAV](https://www.home-assistant.io/integrations/caldav/) (built in) | iCloud, Nextcloud and other CalDAV calendars |
 | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/images/anniversaries.png" alt="Anniversaries" height="16"> | [Anniversaries](https://github.com/pinkywafer/Anniversaries) (Marketplace) | Birthdays and anniversaries with the years |
+| <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/images/home_assistant.png" alt="" height="16"> | [Weather](https://www.home-assistant.io/integrations/weather/) (built in) | The forecast of a trip's days, from any weather entity with a daily or twice-daily forecast |
+| <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/images/home_assistant.png" alt="" height="16"> | [To-do lists](https://www.home-assistant.io/integrations/todo/) (built in) | The packing list of a trip |
 | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/images/home_assistant.png" alt="" height="16"> | [Date helpers](https://www.home-assistant.io/integrations/input_datetime/) (built in) | `input_datetime` helpers and `timestamp` sensors |
 
 <!-- ha-marketplace:exclude-start -->
@@ -109,6 +112,16 @@ events:
     date: 12-31
     type: event
 
+# A trip with the weather of its destination and its packing list
+type: custom:countdown-card
+trip_weather: weather.lisbon
+trip_packing: todo.suitcase
+events:
+  - name: Weekend in Lisbon
+    date: 2027-01-02
+    end: 2027-01-05
+    type: trip
+
 # The age at a calendar birthday whose title cannot hold the year (Google's contacts birthdays)
 type: custom:countdown-card
 calendars:
@@ -131,7 +144,9 @@ calendars:
 | `navigation_path` | string | | Both: a tap on the header opens this dashboard path |
 | `calendars` | list | | Both: calendars whose events over the next `days_ahead` days are counted down |
 | `entities` | list | the Anniversaries sensors, when nothing else is set | Both: date helpers, `timestamp` sensors, Anniversaries sensors |
-| `events` | list | | Both, as YAML (in the editor's advanced section too): events written in the card — `name`, `date` (`YYYY-MM-DD` or `MM-DD`), `type` (`birthday`, `holiday`, `trip`, `anniversary`, `event`; else found in the name), `yearly` (default: a birthday, an anniversary or a date without a year), `end` (the last day), `icon` |
+| `events` | list | | Both, as YAML (in the editor's advanced section too): events written in the card — `name`, `date` (`YYYY-MM-DD` or `MM-DD`), `type` (`birthday`, `holiday`, `trip`, `anniversary`, `event`; else found in the name), `yearly` (default: a birthday, an anniversary or a date without a year), `end` (the last day), `icon`, and for a trip its own `weather` and `packing` entities |
+| `trip_weather` | string | | Both: a `weather` entity of the destination, for the forecast of the next trip's days |
+| `trip_packing` | string | | Both: a `todo` list ticked off before the next trip |
 | `birth_years` | map | | Both, YAML only: a name and its first year (`Sam: 2017`), for the age at a birthday or the years of an anniversary whose source gives no year — a key matches the event's name as whole words (*Sam* in *Sam's birthday*, not in *Samuel's birthday*), the longest first; a year the source gives wins |
 | `days_ahead` | number | `365` | Both: how far to look for events (1 to 1500; calendars are asked for 400 days at most) |
 | `max_items` | number | `4` | Both: the next event and those coming up |
@@ -153,6 +168,11 @@ calendars:
 | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-none.png" alt="Nothing coming up" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-narrow.png" alt="Narrow" width="300"> |
 | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-none-dark.png" alt="Nothing coming up, dark" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-narrow-dark.png" alt="Narrow, dark" width="300"> |
 
+| Trip | Everything packed | Two weeks before |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-trip.png" alt="Trip" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-packed.png" alt="Everything packed" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-far.png" alt="Two weeks before" width="400"> |
+| <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-trip-dark.png" alt="Trip, dark" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-packed-dark.png" alt="Everything packed, dark" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-far-dark.png" alt="Two weeks before, dark" width="400"> |
+
 **Balloons animation**: the balloons sway every day (still with `animations: false`, or when the system asks for reduced motion).
 
 | Light | Dark |
@@ -172,6 +192,10 @@ calendars:
 | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-mini-soon.png" alt="Mini, in 3 days" width="320"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-mini-today.png" alt="Mini, today" width="320"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-mini-zoom.png" alt="Mini, zoomed in" width="400"> |
 | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-mini-soon-dark.png" alt="Mini, in 3 days, dark" width="320"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-mini-today-dark.png" alt="Mini, today, dark" width="320"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-mini-zoom-dark.png" alt="Mini, zoomed in, dark" width="400"> |
 
+| Trip | Trip, dark |
+|---|---|
+| <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-mini-trip.png" alt="Mini, trip" width="320"> | <img src="https://raw.githubusercontent.com/juju35/ha-countdown-card/main/screenshots/cd-mini-trip-dark.png" alt="Mini, trip, dark" width="320"> |
+
 ## How it works
 
 - **Calendars**: their events from today to `days_ahead` days ahead (400 at most), through Home Assistant's calendar API, fetched at first, every 30 minutes and at each new day; an all-day event's end is the day before its end date, and an event of several days that has started counts as today; a birthday or an anniversary shows the age or the years when its first year is in brackets in its title (*Sam's birthday (1990)*, the year left out of the name shown) or in its description (in brackets, or the year alone), else from `birth_years`
@@ -182,7 +206,8 @@ calendars:
 - **Days**: whole days between local midnights (a daylight saving change never counts)
 - **Header icon**: in the event's colour today and in the coming week, grey further off
 - **Refresh**: the card redraws on each change of its entities; the calendars are fetched again every 30 minutes and at each new day
-- **Read only**: the card calls no action
+- **Trip**: the next event of type *trip* with a last day, a weather entity or a packing list shows as a boarding pass; the forecast and the list are followed live while the card is on the page, and only the forecast of the trip's own days is shown (*Weather to come* until the weather service covers them)
+- **Actions**: ticking an item of the packing list calls `todo.update_item`; nothing else is changed
 
 ## Development
 

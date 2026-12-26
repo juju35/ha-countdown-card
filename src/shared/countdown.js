@@ -74,7 +74,7 @@ export const cdFromConfig = (e, today) => {
   const n = cdNext(p, yearly, today);
   if (!n) return null;
   const end = e.end ? cdParse(e.end) : null;
-  return { name: e.name, type, date: n.date, years: n.years, end: end && !yearly ? new Date(end.y, end.m, end.d).getTime() : null, id: null, icon: e.icon || null };
+  return { name: e.name, type, date: n.date, years: n.years, end: end && !yearly ? new Date(end.y, end.m, end.d).getTime() : null, id: null, icon: e.icon || null, weather: e.weather, packing: e.packing };
 };
 
 // An event from an entity: an Anniversaries sensor (its date and the years at the next one), an input_datetime with a
