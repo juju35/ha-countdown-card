@@ -485,10 +485,10 @@ class CountdownCard extends RcCard {
   }
 
   _bindAfter(root) {
-    for (const b of root.querySelectorAll(".hero[data-id], .pass[data-id], .row[data-id]") || []) b.addEventListener("click", () => rcMoreInfo(this, b.dataset.id));
+    for (const b of root.querySelectorAll(".hero[data-id], .pass[data-id], .row[data-id]") || []) rcOn(b, "click", () => rcMoreInfo(this, b.dataset.id));
     for (const b of root.querySelectorAll(".pk[data-fold]") || [])
-      b.addEventListener("click", () => this._setPack({ ...this._pack, [b.dataset.fold]: b.getAttribute("aria-expanded") !== "true" }));
-    for (const b of root.querySelectorAll(".ck[data-uid]") || []) b.addEventListener("click", () => this._tick(b.dataset.uid));
+      rcOn(b, "click", () => this._setPack({ ...this._pack, [b.dataset.fold]: b.getAttribute("aria-expanded") !== "true" }));
+    for (const b of root.querySelectorAll(".ck[data-uid]") || []) rcOn(b, "click", () => this._tick(b.dataset.uid));
   }
 
   // Ticks an item of the packing list, or unticks it; the list sends its new state back.
@@ -746,7 +746,7 @@ class CountdownMiniCard extends rcMini(
       });
     const root = this.shadowRoot;
     if (banner && c.navigation_path) rcBindNav(root.querySelector(".head"), c.navigation_path);
-    for (const el of root.querySelectorAll(".evt[data-id]")) el.addEventListener("click", () => rcMoreInfo(this, el.dataset.id));
+    for (const el of root.querySelectorAll(".evt[data-id]")) rcOn(el, "click", () => rcMoreInfo(this, el.dataset.id));
     this._fitPill();
   }
 }
